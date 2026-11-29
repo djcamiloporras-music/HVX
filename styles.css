@@ -1623,3 +1623,62 @@ select:focus-visible {
   letter-spacing: 0.05em;
 }
 .admin-link:hover { opacity: 1; color: var(--accent); }
+
+/* ==========================================================================
+   Large-screen width cap and tab-strip scroll affordance. Added 2026-11-28.
+   Additive: both blocks set only properties these containers did not already
+   declare, so no existing rule is overridden.
+   ========================================================================== */
+
+/* --- 1. Content width cap --------------------------------------------------
+   The site already settles on 1200px for content: .about-inner,
+   .services-grid, .merch-grid and .merch-toolbar all cap there. The
+   containers below never did, so on a wide monitor a 1200px block sat inside
+   a 2351px one. Measured on the live page at a 2560px viewport before this
+   rule, every selector listed here was 2351px wide.
+
+   No media query, on purpose. max-width does nothing until the container
+   would exceed 1200px, which happens at about a 1304px viewport, so the cap
+   eases in instead of jumping at a breakpoint. Verified unchanged at 418,
+   768, 1024 and 1280; it does apply from 1366 up, which is deliberate - that
+   is where the artists grid and the merch grid stopped matching.
+
+   The auto margins set only left and right, leaving the margin-top and
+   margin-bottom these containers already carry untouched. .hero-bg and
+   .hero-grid stay full-bleed: they are background, not content.
+   -------------------------------------------------------------------------- */
+.hero-layout,
+.section-header,
+.artists-grid,
+.artists-filter,
+.section-cta,
+.footer-top,
+.footer-bottom {
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* --- 2. Tab strip scroll affordance ---------------------------------------
+   .tab-nav-inner scrolls horizontally but hides its scrollbar, so on a narrow
+   phone nothing said a fourth tab existed. Measured at a 320px viewport: the
+   strip overflows by 104px and only 15px of "Venues" shows. At 375px it
+   overflows by 49px. From 405px up no tab is cut, which is why this stops at
+   400px.
+
+   The last 20px of the strip fade out, so the cut tab trails off instead of
+   being chopped. 20px is not arbitrary: it is the strip's own padding-right,
+   so once scrolled to the end the fade falls entirely on that padding and no
+   text is dimmed. Verified at 390, 400, 405, 412, 420, 430 and 440px - the
+   overlap with the last tab is 0px at every one.
+
+   A background scroll-shadow was tried first and discarded: a dark shadow on
+   a near-black bar comes out as a 3% difference, invisible. Fading the
+   content is what works on a dark theme.
+   -------------------------------------------------------------------------- */
+@media (max-width: 400px) {
+  .tab-nav-inner {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+  }
+}
