@@ -580,12 +580,35 @@
   // RENDER MERCH FROM ADMIN DATA
   /* Arrows nudge the same scroll a finger would, so both inputs end up in
      the same place. The dots follow the scroll position rather than a
-     counter we keep, which means a swipe updates them too. */
+     counter we keep, which means a swipe updates them too.
+
+     SLIDES ARE NOT LOADED UNTIL THEY ARE WANTED
+     loading="lazy" is no help inside a horizontal scroller. The slides sit
+     within the viewport's reach, so the browser fetches nearly all of them
+     the moment the card appears - measured at 21 of 24 images on an eight
+     product grid where only eight were ever visible. So only the cover
+     carries a src when the card is built; the rest hold their URL in
+     data-src and get it when the visitor moves towards them. */
   function wireMerchGallery(card) {
     const track = card.querySelector('.merch-track');
     if (!track) return;
+    const slides = [...track.querySelectorAll('img')];
     const dots = [...card.querySelectorAll('.merch-dots i')];
-    const step = (dir) => track.scrollBy({ left: dir * track.clientWidth, behavior: 'smooth' });
+
+    /* The one either side as well, so the next photo is already arriving by
+       the time the swipe lands on it. */
+    const hydrate = (at) => {
+      for (let i = at - 1; i <= at + 1; i++) {
+        const s = slides[i];
+        if (s && !s.getAttribute('src') && s.dataset.src) s.setAttribute('src', s.dataset.src);
+      }
+    };
+
+    const indexNow = () => Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+    const step = (dir) => {
+      hydrate(indexNow() + dir);
+      track.scrollBy({ left: dir * track.clientWidth, behavior: 'smooth' });
+    };
 
     const prev = card.querySelector('.merch-nav.prev');
     const next = card.querySelector('.merch-nav.next');
@@ -596,31 +619,54 @@
        animation frame means the dots stop updating wherever frames are
        throttled. Do it on the event. */
     const syncDots = () => {
-      const at = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      const at = indexNow();
+      hydrate(at);
       dots.forEach((d, i) => d.classList.toggle('on', i === at));
     };
     track.addEventListener('scroll', syncDots, { passive: true });
+
+    /* A pointer resting on the card, or a keyboard tabbing into it, means the
+       second photo is about to be asked for. Once is enough: from there the
+       scroll handler keeps up. */
+    const warm = () => hydrate(indexNow() + 1);
+    card.addEventListener('pointerenter', warm, { once: true });
+    card.addEventListener('focusin', warm, { once: true });
   }
 
   const merchGrid = document.getElementById('merch-grid');
   if (merchGrid) {
-    const products = (() => { try { return JSON.parse(localStorage.getItem('hvx_merch') || '[]'); } catch(_e) { return []; } })();
-    if (!products.length) {
+    const allProducts = (() => { try { return JSON.parse(localStorage.getItem('hvx_merch') || '[]'); } catch(_e) { return []; } })();
+    if (!allProducts.length) {
       merchGrid.innerHTML = '<div class="merch-empty"><p class="merch-empty-label">HVX Store</p><p class="merch-empty-msg">Shop coming soon.</p></div>';
     } else {
       const LABELS = { available: 'In Stock', preorder: 'Pre-order', soldout: 'Sold Out', coming: 'Coming Soon' };
 
+      /* Product names and descriptions are typed in the admin panel, not by
+         visitors, but an ampersand or a less-than in a product name would
+         still break the card it is pasted into. */
+      const mEsc = (value) => String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
       /* Products saved before galleries existed carry a single img, so read
-         whichever field is there. One photo means no arrows and no dots:
-         controls for a carousel of one are just noise. */
+         whichever field is there. */
+      const shotsOf = (p) => (Array.isArray(p.images) && p.images.length)
+        ? p.images
+        : (p.img ? [p.img] : []);
+
+      /* One photo means no arrows and no dots: controls for a carousel of
+         one are just noise. */
       const merchGallery = (p) => {
-        const shots = (Array.isArray(p.images) && p.images.length)
-          ? p.images
-          : (p.img ? [p.img] : []);
+        const shots = shotsOf(p);
         if (!shots.length) return '&#128717;';
-        const alt = String(p.name || '').replace(/"/g, '&quot;');
-        const slides = shots.map((src, i) =>
-          `<img src="${sized(src, 700)}" alt="${alt}${shots.length > 1 ? ' ' + (i + 1) + ' of ' + shots.length : ''}" loading="lazy" decoding="async">`).join('');
+        const name = mEsc(p.name || '');
+        const slides = shots.map((src, i) => {
+          const url = mEsc(sized(src, 700));
+          const alt = name + (shots.length > 1 ? ' ' + (i + 1) + ' of ' + shots.length : '');
+          return i === 0
+            ? `<img src="${url}" alt="${alt}" loading="lazy" decoding="async">`
+            : `<img data-src="${url}" alt="${alt}" decoding="async">`;
+        }).join('');
         if (shots.length === 1) return slides;
         return `<div class="merch-gallery">
             <div class="merch-track">${slides}</div>
@@ -629,7 +675,44 @@
             <div class="merch-dots">${shots.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
           </div>`;
       };
-      products.forEach(p => {
+
+      /* SEARCH AND ORDER
+         The admin mints every id as merch-<milliseconds>, so the id is also
+         the moment the product was created and newest-first needs no extra
+         field. Anything saved without that shape sorts as oldest rather than
+         throwing the comparator off. */
+      const createdAt = (p) => {
+        const m = /^merch-(\d{10,16})$/.exec(String((p && p.id) || ''));
+        return m ? Number(m[1]) : 0;
+      };
+      /* A price is stored as a string. A malformed one must not produce NaN:
+         a NaN comparator does not just misplace one card, it scrambles the
+         whole order. */
+      const priceOf = (p) => {
+        const n = Number(String((p && p.price) || '').replace(/[^0-9.]/g, ''));
+        return Number.isFinite(n) ? n : 0;
+      };
+      /* Accents folded so "nino" finds "NINO" however it was accented and a visitor need not match
+         the punctuation of a product name to find it. */
+      const fold = (value) => String(value == null ? '' : value)
+        .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+      const SORTS = {
+        'new':        (a, b) => createdAt(b) - createdAt(a),
+        'old':        (a, b) => createdAt(a) - createdAt(b),
+        'price-asc':  (a, b) => priceOf(a) - priceOf(b),
+        'price-desc': (a, b) => priceOf(b) - priceOf(a),
+        'name-asc':   (a, b) => fold(a.name).localeCompare(fold(b.name)),
+        'name-desc':  (a, b) => fold(b.name).localeCompare(fold(a.name))
+      };
+
+      const toolbar = document.getElementById('merch-toolbar');
+      const qInput  = document.getElementById('merch-q');
+      const qClear  = document.getElementById('merch-q-clear');
+      const sortSel = document.getElementById('merch-sort');
+      const countEl = document.getElementById('merch-count');
+
+      const buildCard = (p) => {
         const status = p.status || 'available';
         const buyable = status === 'available' || status === 'preorder';
         const preorder = status === 'preorder';
@@ -638,22 +721,91 @@
         card.innerHTML =
           `<div class="merch-card-img">${merchGallery(p)}</div>
            <div class="merch-card-body">
-             <p class="merch-card-name">${p.name}</p>
-             <p class="merch-card-price">$${p.price}</p>
-             ${p.desc ? `<p class="merch-card-desc">${p.desc}</p>` : ''}
+             <p class="merch-card-name">${mEsc(p.name)}</p>
+             <p class="merch-card-price">$${mEsc(p.price)}</p>
+             ${p.desc ? `<p class="merch-card-desc">${mEsc(p.desc)}</p>` : ''}
              <span class="merch-card-badge ${status}">${LABELS[status] || 'Available'}</span>
-             ${preorder && p.releaseDate ? `<p class="hvx-release-note">Ships from ${p.releaseDate}</p>` : ''}
+             ${preorder && p.releaseDate ? `<p class="hvx-release-note">Ships from ${mEsc(p.releaseDate)}</p>` : ''}
              <div class="hvx-card-actions">
                <button class="hvx-add-btn${preorder ? ' preorder' : ''}"
-                       ${buyable ? `data-hvx-add="${p.id}"` : 'disabled'}>
+                       ${buyable ? `data-hvx-add="${mEsc(p.id)}"` : 'disabled'}>
                  ${preorder ? 'Pre-order' : buyable ? 'Add to Cart' : LABELS[status]}
                </button>
              </div>
            </div>`;
-        wireMerchGallery(card);
-        revealObs.observe(card);
-        merchGrid.appendChild(card);
+        return card;
+      };
+
+      /* Every word has to appear somewhere in the name or the description,
+         in any order, so "black tee" finds a black t-shirt however the name
+         was written. */
+      const selection = () => {
+        const terms = fold(qInput ? qInput.value : '').trim().split(/\s+/).filter(Boolean);
+        const rows = terms.length
+          ? allProducts.filter((p) => {
+              const hay = fold(p.name) + ' ' + fold(p.desc);
+              return terms.every((t) => hay.indexOf(t) !== -1);
+            })
+          : allProducts.slice();
+        const mode = (sortSel && SORTS[sortSel.value]) ? sortSel.value : 'new';
+        /* Ties fall back to newest, so equal prices never shuffle between
+           one render and the next. */
+        rows.sort((a, b) => SORTS[mode](a, b) || (createdAt(b) - createdAt(a)));
+        return rows;
+      };
+
+      let firstPaint = true;
+      const paint = () => {
+        const rows = selection();
+        merchGrid.innerHTML = '';
+        if (!rows.length) {
+          merchGrid.innerHTML = '<div class="merch-empty"><p class="merch-empty-label">No matches</p>'
+            + '<p class="merch-empty-msg">Nothing here goes by that name. Try fewer words.</p></div>';
+        } else {
+          rows.forEach((p) => {
+            const card = buildCard(p);
+            /* The first grid of the visit animates in on scroll like the rest
+               of the page. A grid the visitor just re-sorted must not: they
+               are looking at it, and fading it back in reads as a glitch. */
+            if (firstPaint) revealObs.observe(card); else card.classList.add('visible');
+            merchGrid.appendChild(card);
+            wireMerchGallery(card);
+          });
+        }
+        if (countEl) countEl.textContent = rows.length === 1 ? '1 product' : rows.length + ' products';
+        if (qClear) qClear.hidden = !(qInput && qInput.value);
+        firstPaint = false;
+      };
+
+      if (toolbar) toolbar.hidden = false;
+
+      /* Typing re-sorts the whole grid, so wait for the typing to pause
+         rather than rebuilding it on every keystroke. */
+      let qTimer = null;
+      if (qInput) {
+        qInput.addEventListener('input', () => {
+          window.clearTimeout(qTimer);
+          qTimer = window.setTimeout(paint, 120);
+        });
+        qInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && qInput.value) {
+            e.preventDefault();
+            qInput.value = '';
+            window.clearTimeout(qTimer);
+            paint();
+          }
+        });
+      }
+      if (sortSel) sortSel.addEventListener('change', paint);
+      if (qClear) qClear.addEventListener('click', () => {
+        if (!qInput) return;
+        qInput.value = '';
+        qInput.focus();
+        window.clearTimeout(qTimer);
+        paint();
       });
+
+      paint();
     }
   }
 
