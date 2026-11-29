@@ -1,0 +1,117 @@
+/* CVMILOPORRAS_SERVER */
+/* Search and ordering controls for the store grid.
+
+   Additive and namespaced under .merch-toolbar and its children, so nothing
+   here restyles an existing selector and the file can be removed again
+   without touching styles.css. The grid, the cards and the carousel keep the
+   styles they already had.
+
+   The toolbar starts hidden in the markup and is shown by script.js only
+   once there are products, on the same rule the rest of the page follows:
+   never point at something empty. */
+
+.merch-toolbar {
+  max-width: 1200px;
+  margin: 2.2rem auto 0;
+  padding: 0 4vw;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- search ---------- */
+.merch-search { position: relative; flex: 1 1 260px; min-width: 0; }
+.merch-search input {
+  width: 100%;
+  background: var(--dark-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 11px 38px 11px 38px;
+  color: var(--white);
+  font-family: var(--font-main);
+  font-size: 0.88rem;
+  cursor: none;
+  transition: border-color 0.2s;
+}
+.merch-search input::placeholder { color: var(--muted); }
+.merch-search input:focus { outline: none; border-color: rgba(162,89,255,0.45); }
+/* The browser's own clear button would sit on top of ours. */
+.merch-search input::-webkit-search-cancel-button { display: none; }
+
+.merch-search-icon {
+  position: absolute;
+  left: 13px; top: 50%;
+  transform: translateY(-50%);
+  width: 15px; height: 15px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+.merch-q-clear {
+  position: absolute;
+  right: 8px; top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 5px 8px;
+  cursor: none;
+  transition: color 0.2s, border-color 0.2s;
+}
+.merch-q-clear:hover { color: var(--white); border-color: var(--accent); }
+
+/* ---------- sort ---------- */
+.merch-sortwrap { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.merch-sort-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.merch-toolbar select {
+  background: var(--dark-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 11px 32px 11px 12px;
+  color: var(--white);
+  font-family: var(--font-main);
+  font-size: 0.84rem;
+  cursor: none;
+  transition: border-color 0.2s;
+  /* The native arrow is drawn in the platform's colours, which read as a
+     light control dropped onto a dark page. */
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235a6878' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.merch-toolbar select:focus { outline: none; border-color: rgba(162,89,255,0.45); }
+.merch-toolbar select option { background: var(--dark-2); color: var(--white); }
+
+/* ---------- result count ---------- */
+.merch-count {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .merch-toolbar { gap: 10px; }
+  .merch-search { flex: 1 1 100%; order: 1; }
+  .merch-sortwrap { order: 2; flex: 1 1 auto; }
+  .merch-toolbar select { width: 100%; }
+  .merch-count { order: 3; margin-left: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merch-search input, .merch-toolbar select, .merch-q-clear { transition: none; }
+}
