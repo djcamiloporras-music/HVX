@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="hvx-shop.css" />
   <link rel="stylesheet" href="hvx-feed.css" />
+  <link rel="stylesheet" href="hvx-merch.css" />
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
 </head>
 <body>
@@ -412,6 +413,29 @@
       <p class="section-tag">HVX Store</p>
       <h2 class="section-title">Merch</h2>
       <p class="section-desc">Official HVX Music merchandise. New drops coming soon.</p>
+    </div>
+    <!-- Search and ordering. Starts hidden and is shown by script.js only
+         once there are products to order, so an empty store shows no
+         controls. Newest first is the default; the order below is the one
+         script.js reads, so a value added here needs a comparator there. -->
+    <div class="merch-toolbar" id="merch-toolbar" hidden>
+      <div class="merch-search">
+        <svg class="merch-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg>
+        <input type="search" id="merch-q" placeholder="Search products" aria-label="Search products" autocomplete="off" spellcheck="false" />
+        <button type="button" class="merch-q-clear" id="merch-q-clear" aria-label="Clear search" hidden>Clear</button>
+      </div>
+      <div class="merch-sortwrap">
+        <label class="merch-sort-label" for="merch-sort">Sort</label>
+        <select id="merch-sort">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+          <option value="name-asc">Name: A to Z</option>
+          <option value="name-desc">Name: Z to A</option>
+        </select>
+      </div>
+      <p class="merch-count" id="merch-count" role="status" aria-live="polite"></p>
     </div>
     <!-- Rendered by script.js from localStorage (admin-managed) -->
     <div class="merch-grid" id="merch-grid"></div>
